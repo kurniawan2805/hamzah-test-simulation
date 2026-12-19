@@ -1,10 +1,9 @@
 import { Component, type ReactNode, StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Analytics } from '@vercel/analytics/react'
-import { posthog } from './lib/posthog'
+import { initPostHog, posthog } from './lib/posthog'
 import { App } from './app'
 import './styles.css'
-import { initPostHog } from './lib/analytics'
 
 initPostHog()
 

@@ -18,9 +18,6 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import { AudioPlayer } from './components/audio-player'
 import { SpeakingRecorder } from './components/speaking-recorder'
 import { QuestionGrid } from './components/question-grid'
-import { UserManagement } from './components/user-management'
-import { AdminBundleUploader } from './components/admin-bundle-uploader'
-import { AiStudyTab } from './components/ai-study-tab'
 import { TierBadge } from './components/tier-badge'
 import { demoExam } from './data/exam-data'
 import { createCloudAiStudyAdapter } from './lib/ai-study-api'
@@ -71,6 +68,14 @@ import { useExamStore } from './store/exam-store'
 import type { Section, UserTier } from './types'
 
 const PerformanceChart = lazy(() => import('./components/performance-chart'))
+// Admin/AI tabs are code-split: most participants never open them.
+const AiStudyTab = lazy(() => import('./components/ai-study-tab').then((m) => ({ default: m.AiStudyTab })))
+const UserManagement = lazy(() => import('./components/user-management').then((m) => ({ default: m.UserManagement })))
+const AdminBundleUploader = lazy(() => import('./components/admin-bundle-uploader').then((m) => ({ default: m.AdminBundleUploader })))
+
+function TabLoading() {
+  return <div className="mt-6 rounded-3xl bg-white p-8 text-sm font-semibold text-slate-500">Memuat…</div>
+}
 const sectionCopy: Record<Section, { label: string; description: string }> = {
   listening: { label: 'Istima’', description: 'Pemahaman mendengar' },
   reading: { label: 'Qira’ah', description: 'Pemahaman membaca' },
@@ -726,12 +731,14 @@ function CloudDashboardPage() {
         )}
 
         {activeTab === "ai_discussion" && (
+          <Suspense fallback={<TabLoading />}>
           <AiStudyTab
             tier={auth.tier}
             isAdmin={isAdmin}
             adapter={aiStudyAdapter}
             preselectedTopicId={preselectedTopic || undefined}
           />
+          </Suspense>
         )}
 
         {/* Tab 3 (Admin): History Semua User */}
@@ -798,6 +805,7 @@ function CloudDashboardPage() {
 
       {/* Tab 4 (Admin): Manajemen User */}
       {isAdmin && activeTab === "user_mgmt" && (
+         <Suspense fallback={<TabLoading />}>
          <UserManagement
            mode="cloud"
            currentAuth={{
@@ -824,6 +832,7 @@ function CloudDashboardPage() {
            profiles={adminProfiles}
            onSetUserTier={handleSetUserTier}
          />
+         </Suspense>
        )}
 
         {/* Tab 5 (Admin): Input & Revisi Soal */}
@@ -1065,13 +1074,15 @@ function CloudDashboardPage() {
 
         {isAdmin && activeTab === "bundle_upload" && (
           <div className="mt-6">
-            <AdminBundleUploader
-              client={client}
-              mode="cloud"
-              onSuccess={() => {
-                getPublishedExams(client).then(setExams).catch(console.error)
-              }}
-            />
+            <Suspense fallback={<TabLoading />}>
+              <AdminBundleUploader
+                client={client}
+                mode="cloud"
+                onSuccess={() => {
+                  getPublishedExams(client).then(setExams).catch(console.error)
+                }}
+              />
+            </Suspense>
           </div>
         )}
       </div>
@@ -1490,7 +1501,7 @@ function CloudExamPage() {
                   <div className="mt-6 grid gap-3">
                     {(question.options || []).map((option, optionIdx) => {
                       const selected = answer?.selectedIndex === optionIdx
-                      return <button key={option} type="button" onClick={() => void persist(optionIdx, answer?.bookmarked, answer?.answerText)} className={`flex min-h-[58px] w-full items-center gap-4 rounded-xl border p-4 text-right text-[18px] leading-[1.8] transition-[transform,border-color,background-color] active:scale-[0.99] ${selected ? 'border-2 border-[#006C35] bg-[#E6F0EB] font-medium text-[#064D2A]' : 'border-slate-200 bg-white text-slate-800 hover:border-[#006C35]'}`}><span className={`grid size-8 shrink-0 place-items-center rounded-lg text-sm font-bold ${selected ? 'bg-[#006C35] text-white' : 'bg-slate-100 text-slate-600'}`}>{optionLetters[optionIdx]}</span><span>{option}</span></button>
+                      return <button key={`${optionIdx}-${option}`} type="button" onClick={() => void persist(optionIdx, answer?.bookmarked, answer?.answerText)} className={`flex min-h-[58px] w-full items-center gap-4 rounded-xl border p-4 text-right text-[18px] leading-[1.8] transition-[transform,border-color,background-color] active:scale-[0.99] ${selected ? 'border-2 border-[#006C35] bg-[#E6F0EB] font-medium text-[#064D2A]' : 'border-slate-200 bg-white text-slate-800 hover:border-[#006C35]'}`}><span className={`grid size-8 shrink-0 place-items-center rounded-lg text-sm font-bold ${selected ? 'bg-[#006C35] text-white' : 'bg-slate-100 text-slate-600'}`}>{optionLetters[optionIdx]}</span><span>{option}</span></button>
                     })}
                   </div>
                 )}
@@ -1792,7 +1803,7 @@ function CloudReviewPage() {
     }
 
     const isCorrect = question.selectedIndex === question.correctIndex;
-    return <article key={question.id} className="overflow-hidden rounded-2xl bg-white shadow-[0_8px_22px_rgba(15,23,42,0.04)]"><div className="flex items-center justify-between border-b border-slate-100 px-5 py-4"><span className="text-sm font-bold">Soal {question.position} · {sectionCopy[question.section].label}</span><span className={`rounded-lg px-3 py-1.5 text-xs font-bold ${isCorrect ? 'bg-green-50 text-green-700' : 'bg-red-50 text-red-700'}`}>{isCorrect ? 'Benar' : question.selectedIndex === undefined ? 'Tidak dijawab' : 'Perlu ditinjau'}</span></div><div dir="rtl" className="p-5 font-arabic text-right"><h2 className="text-[20px] font-medium leading-[1.85]">{question.question}</h2><div className="mt-5 grid gap-2.5">{(question.options || []).map((option, optionIndex) => <div key={option} className={`flex items-center gap-3 rounded-xl border p-3.5 text-[17px] leading-8 ${optionIndex === question.correctIndex ? 'border-green-200 bg-green-50 text-green-900' : optionIndex === question.selectedIndex ? 'border-red-200 bg-red-50 text-red-900' : 'border-slate-100 text-slate-600'}`}><span className="grid size-7 shrink-0 place-items-center rounded-md bg-white text-xs font-bold shadow-sm">{optionLetters[optionIndex]}</span><span>{option}</span>{optionIndex === question.correctIndex ? <Check className="mr-auto size-4 text-green-700" /> : optionIndex === question.selectedIndex ? <TriangleAlert className="mr-auto size-4 text-red-600" /> : null}</div>)}</div></div><div className="border-t border-slate-100 bg-[#FFFCF4] px-5 py-4 text-sm leading-6 text-slate-700 sm:px-6"><span className="font-bold text-[#8A5A12]">Pembahasan: </span>{question.explanation.replace(/^Pembahasan:\s*/i, '')}</div></article> })}</div></div></main>
+    return <article key={question.id} className="overflow-hidden rounded-2xl bg-white shadow-[0_8px_22px_rgba(15,23,42,0.04)]"><div className="flex items-center justify-between border-b border-slate-100 px-5 py-4"><span className="text-sm font-bold">Soal {question.position} · {sectionCopy[question.section].label}</span><span className={`rounded-lg px-3 py-1.5 text-xs font-bold ${isCorrect ? 'bg-green-50 text-green-700' : 'bg-red-50 text-red-700'}`}>{isCorrect ? 'Benar' : question.selectedIndex === undefined ? 'Tidak dijawab' : 'Perlu ditinjau'}</span></div><div dir="rtl" className="p-5 font-arabic text-right"><h2 className="text-[20px] font-medium leading-[1.85]">{question.question}</h2><div className="mt-5 grid gap-2.5">{(question.options || []).map((option, optionIndex) => <div key={`${optionIndex}-${option}`} className={`flex items-center gap-3 rounded-xl border p-3.5 text-[17px] leading-8 ${optionIndex === question.correctIndex ? 'border-green-200 bg-green-50 text-green-900' : optionIndex === question.selectedIndex ? 'border-red-200 bg-red-50 text-red-900' : 'border-slate-100 text-slate-600'}`}><span className="grid size-7 shrink-0 place-items-center rounded-md bg-white text-xs font-bold shadow-sm">{optionLetters[optionIndex]}</span><span>{option}</span>{optionIndex === question.correctIndex ? <Check className="mr-auto size-4 text-green-700" /> : optionIndex === question.selectedIndex ? <TriangleAlert className="mr-auto size-4 text-red-600" /> : null}</div>)}</div></div><div className="border-t border-slate-100 bg-[#FFFCF4] px-5 py-4 text-sm leading-6 text-slate-700 sm:px-6"><span className="font-bold text-[#8A5A12]">Pembahasan: </span>{question.explanation.replace(/^Pembahasan:\s*/i, '')}</div></article> })}</div></div></main>
 }
 
 function useSpeakingAudioUrl(client: SupabaseClient, question: PublicQuestion | undefined, answer: CloudAnswer | undefined) {

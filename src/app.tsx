@@ -37,9 +37,6 @@ import {
 } from "lucide-react"
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react"
 import { QuestionGrid } from "./components/question-grid"
-import { AiStudyTab } from "./components/ai-study-tab"
-import { UserManagement } from "./components/user-management"
-import { AdminBundleUploader } from "./components/admin-bundle-uploader"
 import { TierBadge } from "./components/tier-badge"
 import { demoExam } from "./data/exam-data"
 import { demoAiStudyAdapter } from "./lib/ai-study-demo"
@@ -50,10 +47,20 @@ import { useExamStore } from "./store/exam-store"
 import type { ExamFinishReason, Question, Section, SessionResult } from "./types"
 import { AccountMenu, AppAuthProvider, RequireAuth, useAppAuth } from "./lib/auth"
 import { useSupabaseClient } from "./lib/supabase"
-import { CloudApp } from "./cloud-app"
 import { posthog } from "./lib/posthog"
+import { cloudEnabled } from "./lib/runtime-mode"
 
 const PerformanceChart = lazy(() => import("./components/performance-chart"))
+// Heavy, rarely-opened surfaces are code-split so the dashboard's initial
+// bundle does not carry the cloud app or the admin/AI tabs.
+const CloudApp = lazy(() => import("./cloud-app").then((m) => ({ default: m.CloudApp })))
+const AiStudyTab = lazy(() => import("./components/ai-study-tab").then((m) => ({ default: m.AiStudyTab })))
+const UserManagement = lazy(() => import("./components/user-management").then((m) => ({ default: m.UserManagement })))
+const AdminBundleUploader = lazy(() => import("./components/admin-bundle-uploader").then((m) => ({ default: m.AdminBundleUploader })))
+
+function TabLoading() {
+  return <div className="mt-6 rounded-3xl bg-white p-8 text-sm font-semibold text-slate-500">Memuat…</div>
+}
 
 const sectionCopy: Record<Section, { label: string; description: string }> = {
   listening: { label: "Istima’", description: "Pemahaman mendengar" },
@@ -89,8 +96,13 @@ export function App() {
 
 function AppRuntime() {
   const client = useSupabaseClient()
-  const cloudEnabled = import.meta.env.VITE_ENABLE_CLOUD === "true"
-  if (cloudEnabled && client) return <CloudApp client={client} />
+  if (cloudEnabled && client) {
+    return (
+      <Suspense fallback={<main className="grid min-h-dvh place-items-center bg-[#F8FAFC] text-sm font-semibold text-slate-600">Memuat aplikasi cloud…</main>}>
+        <CloudApp client={client} />
+      </Suspense>
+    )
+  }
   return <RouterProvider router={router} />
 }
 
@@ -509,12 +521,14 @@ return (
         )}
 
         {activeTab === "ai_discussion" && (
+          <Suspense fallback={<TabLoading />}>
           <AiStudyTab
             tier={auth.tier}
             isAdmin={isAdmin}
             adapter={demoAiStudyAdapter}
             preselectedTopicId={preselectedTopic || undefined}
           />
+          </Suspense>
         )}
 
       {/* Tab 3 (Admin): History Semua User */}
@@ -582,6 +596,7 @@ return (
 
       {/* Tab 4 (Admin): Manajemen User */}
       {isAdmin && activeTab === "user_mgmt" && (
+         <Suspense fallback={<TabLoading />}>
          <UserManagement
            mode="demo"
            currentAuth={{
@@ -598,6 +613,7 @@ return (
               if (found) setSelectedAttempt(found)
             }}
           />
+         </Suspense>
        )}
 
         {/* Tab 5 (Admin): Input & Revisi Soal */}
@@ -805,10 +821,12 @@ return (
 
         {isAdmin && activeTab === "bundle_upload" && (
           <div className="mt-6">
-            <AdminBundleUploader
-              client={null}
-              mode="demo"
-            />
+            <Suspense fallback={<TabLoading />}>
+              <AdminBundleUploader
+                client={null}
+                mode="demo"
+              />
+            </Suspense>
           </div>
         )}
 
@@ -1105,7 +1123,7 @@ function ExamPage() {
                   const isSelected = answers[currentQuestion.id] === optionIdx
                   return (
                     <button
-                      key={option}
+                      key={`${optionIdx}-${option}`}
                       type="button"
                       onClick={() => answerQuestion(currentQuestion.id, optionIdx)}
                       className={`flex min-h-[52px] items-center justify-between rounded-2xl border p-4 text-right transition-all active:scale-[0.98] ${
@@ -1372,7 +1390,7 @@ function ReviewPage() {
                       const isKey = question.correct_index === optionIndex
                       return (
                         <div
-                          key={option}
+                          key={`${optionIndex}-${option}`}
                           className={`flex items-center gap-3 rounded-xl border p-3.5 text-[17px] leading-8 ${
                             isKey ? "border-green-200 bg-green-50 text-green-900" : isAnswer ? "border-red-200 bg-red-50 text-red-900" : "border-slate-100 text-slate-600"
                           }`}

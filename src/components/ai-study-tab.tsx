@@ -359,7 +359,7 @@ function QuizSection({
                 const isSelected = selected === optionIndex
                 return (
                   <button
-                    key={option}
+                    key={`${optionIndex}-${option}`}
                     type="button"
                     onClick={() => onSelectAnswer(question.index, optionIndex)}
                     className={`flex min-h-11 items-center gap-3 rounded-xl border p-3.5 text-right text-[17px] leading-8 transition-colors ${
@@ -440,7 +440,7 @@ function QuizSection({
                       const isSelected = question.selectedIndex === optionIndex
                       return (
                         <div
-                          key={option}
+                          key={`${optionIndex}-${option}`}
                           className={`flex items-center gap-3 rounded-xl border p-3 text-[16px] leading-7 ${
                             isKey ? 'border-green-200 bg-green-50 text-green-900' : isSelected ? 'border-red-200 bg-red-50 text-red-900' : 'border-slate-100 text-slate-600'
                           }`}
