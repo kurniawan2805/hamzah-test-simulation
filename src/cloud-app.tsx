@@ -262,7 +262,11 @@ function CloudDashboardPage() {
 
   const activeAttempt = attempts.find((attempt) => attempt.state === "active" && new Date(attempt.endsAt).getTime() > Date.now())
   const activeExam = exams.find((exam) => exam.id === activeAttempt?.examVersionId)
-  const completedAttempts = attempts.filter((a) => a.state !== "active")
+  // History/stats are ordered by completion time; attempts arrive newest-created first,
+  // which can differ when an old attempt was finished late.
+  const completedAttempts = attempts
+    .filter((a) => a.state !== "active")
+    .sort((a, b) => new Date(b.completedAt ?? b.startedAt).getTime() - new Date(a.completedAt ?? a.startedAt).getTime())
   const latestScore = completedAttempts[0]
 
   const totalSessions = completedAttempts.length
