@@ -37,6 +37,7 @@ import {
 } from "lucide-react"
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react"
 import { QuestionGrid } from "./components/question-grid"
+import { FinishConfirmDialog } from "./components/finish-confirm-dialog"
 import { TierBadge } from "./components/tier-badge"
 import { demoExam } from "./data/exam-data"
 import { demoAiStudyAdapter } from "./lib/ai-study-demo"
@@ -1012,6 +1013,7 @@ function ExamPage() {
   const [remainingSeconds, setRemainingSeconds] = useState(0)
   const completingRef = useRef(false)
   const [isMobileGridOpen, setIsMobileGridOpen] = useState(false)
+  const [showFinishConfirm, setShowFinishConfirm] = useState(false)
   const [isPassageExpanded, setIsPassageExpanded] = useState(true)
 
   const customQuestionsState = useExamStore((state) => state.customQuestions)
@@ -1057,6 +1059,14 @@ function ExamPage() {
 
   return (
     <main className="min-h-dvh bg-[#F8FAFC] text-slate-900 flex flex-col">
+      <FinishConfirmDialog
+        open={showFinishConfirm}
+        answeredCount={Object.keys(answers).length}
+        totalQuestions={questions.length}
+        flaggedCount={bookmarks.length}
+        onCancel={() => setShowFinishConfirm(false)}
+        onConfirm={() => { setShowFinishConfirm(false); handleFinish("manual") }}
+      />
       <header className="border-b border-slate-200/80 bg-white sticky top-0 z-10">
         <div className="mx-auto flex max-w-6xl items-center justify-between px-5 py-3 sm:px-8">
           <Brand />
@@ -1067,7 +1077,7 @@ function ExamPage() {
             </div>
             <button
               type="button"
-              onClick={() => handleFinish("manual")}
+              onClick={() => setShowFinishConfirm(true)}
               className="inline-flex items-center gap-1.5 rounded-xl bg-red-600 px-4 py-2 text-xs font-bold text-white transition-transform active:scale-[0.96] hover:bg-red-700"
             >
               <Send size={14} /> Finish Test
@@ -1306,7 +1316,7 @@ function ResultsPage() {
             <p className="text-sm font-bold text-[#006C35]">Analisis kompetensi</p>
             <h2 className="mt-1 text-xl font-bold">Performa per seksi</h2>
             <div className="mt-4 h-72">
-              <Suspense fallback={<div className="h-full rounded-xl bg-slate-100" />}>
+              <Suspense fallback={<div className="grid h-full place-items-center rounded-xl bg-slate-100 text-sm font-semibold text-slate-500 animate-pulse">Memuat grafik…</div>}>
                 <PerformanceChart data={chartData} />
               </Suspense>
             </div>

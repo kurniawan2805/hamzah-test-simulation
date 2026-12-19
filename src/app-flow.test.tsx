@@ -109,7 +109,14 @@ describe('demo app flow (local dev: no Clerk, no PostHog)', () => {
     expect(useExamStore.getState().activeExamId).not.toBeNull()
     expect(Object.keys(useExamStore.getState().answers)).toHaveLength(1)
 
+    // Manual finish asks for confirmation first, showing unanswered count.
     fireEvent.click(screen.getByRole('button', { name: /Finish Test/ }))
+    expect(await screen.findByRole('alertdialog')).toBeInTheDocument()
+    expect(screen.getByText(/soal kosong/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /Kembali mengerjakan/ }))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
+    fireEvent.click(screen.getByRole('button', { name: /Finish Test/ }))
+    fireEvent.click(await screen.findByRole('button', { name: /Ya, kirim/ }))
     expect(await screen.findByText('Hasil latihanmu')).toBeInTheDocument()
     expect(screen.getByText(/CEFR/)).toBeInTheDocument()
     expect(screen.getByText('Performa per seksi')).toBeInTheDocument()

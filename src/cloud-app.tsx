@@ -18,6 +18,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import { AudioPlayer } from './components/audio-player'
 import { SpeakingRecorder } from './components/speaking-recorder'
 import { QuestionGrid } from './components/question-grid'
+import { FinishConfirmDialog } from './components/finish-confirm-dialog'
 import { TierBadge } from './components/tier-badge'
 import { demoExam } from './data/exam-data'
 import { createCloudAiStudyAdapter } from './lib/ai-study-api'
@@ -116,6 +117,7 @@ function CloudDashboardPage() {
   const [adminAssignments, setAdminAssignments] = useState<AdminPackageAssignment[]>([])
   const [adminProfiles, setAdminProfiles] = useState<AdminProfile[]>([])
   const [error, setError] = useState("")
+  const [isLoadingDashboard, setIsLoadingDashboard] = useState(true)
   const [quotaByExam, setQuotaByExam] = useState<Record<string, number>>({})
 
   const [preselectedTopic] = useState<string>(() => {
@@ -154,7 +156,7 @@ function CloudDashboardPage() {
     try {
       const [published, response] = await Promise.all([
         getPublishedExams(client),
-        client.from("attempts").select("id, exam_version_id, state, started_at, ends_at, completed_at, score, correct_count, total_questions, cefr, section_scores, finish_reason").order("created_at", { ascending: false }).limit(20),
+        client.from("attempts").select("id, exam_version_id, state, started_at, ends_at, completed_at, score, correct_count, total_questions, cefr, section_scores, finish_reason").order("created_at", { ascending: false }),
       ])
       if (response.error) throw response.error
       setExams(published)
@@ -182,6 +184,8 @@ function CloudDashboardPage() {
         ? String((reason as { message?: unknown }).message ?? "")
         : ""
       setError(detail || "Paket ujian belum dapat dimuat.")
+    } finally {
+      setIsLoadingDashboard(false)
     }
   }, [client, selectedVersionId])
 
@@ -423,7 +427,7 @@ function CloudDashboardPage() {
               <span className="text-xs font-bold uppercase tracking-wider">Total Sesi</span>
               <span className="grid size-9 place-items-center rounded-xl bg-[#E6F0EB] text-[#006C35]"><History size={18} /></span>
             </div>
-            <p className="mt-3 text-3xl font-bold tabular-nums text-slate-900">{totalSessions}</p>
+            <p className="mt-3 text-3xl font-bold tabular-nums text-slate-900">{isLoadingDashboard ? "…" : totalSessions}</p>
             <p className="mt-1 text-xs text-slate-500">Sesi ujian cloud tersimpan</p>
           </div>
 
@@ -432,7 +436,7 @@ function CloudDashboardPage() {
               <span className="text-xs font-bold uppercase tracking-wider">Rata-rata Skor</span>
               <span className="grid size-9 place-items-center rounded-xl bg-blue-50 text-blue-600"><Sparkles size={18} /></span>
             </div>
-            <p className="mt-3 text-3xl font-bold tabular-nums text-slate-900">{avgScore}</p>
+            <p className="mt-3 text-3xl font-bold tabular-nums text-slate-900">{isLoadingDashboard ? "…" : avgScore}</p>
             <p className="mt-1 text-xs text-slate-500">Nilai rata-rata akunmu</p>
           </div>
 
@@ -441,7 +445,7 @@ function CloudDashboardPage() {
               <span className="text-xs font-bold uppercase tracking-wider">Skor Tertinggi</span>
               <span className="grid size-9 place-items-center rounded-xl bg-[#FFF7E8] text-[#C5A059]"><BookOpenCheck size={18} /></span>
             </div>
-            <p className="mt-3 text-3xl font-bold tabular-nums text-[#006C35]">{maxScore}</p>
+            <p className="mt-3 text-3xl font-bold tabular-nums text-[#006C35]">{isLoadingDashboard ? "…" : maxScore}</p>
             <p className="mt-1 text-xs text-slate-500">Hasil pengerjaan terbaik</p>
           </div>
 
@@ -450,8 +454,8 @@ function CloudDashboardPage() {
               <span className="text-xs font-bold uppercase tracking-wider">Level Terbaru</span>
               <span className="grid size-9 place-items-center rounded-xl bg-emerald-50 text-[#006C35]"><ShieldCheck size={18} /></span>
             </div>
-            <p className="mt-3 text-3xl font-bold tabular-nums text-slate-900">{latestScore ? `CEFR ${latestScore.cefr}` : "—"}</p>
-            <p className="mt-1 text-xs text-slate-500">{latestScore ? formatDate(latestScore.completedAt) : "Belum ada sesi"}</p>
+            <p className="mt-3 text-3xl font-bold tabular-nums text-slate-900">{isLoadingDashboard ? "…" : latestScore ? `CEFR ${latestScore.cefr}` : "—"}</p>
+            <p className="mt-1 text-xs text-slate-500">{isLoadingDashboard ? "Memuat…" : latestScore ? formatDate(latestScore.completedAt) : "Belum ada sesi"}</p>
           </div>
         </section>
 
@@ -552,8 +556,8 @@ function CloudDashboardPage() {
                 ) : null}
               </div>
               <div className="grid content-end gap-3 sm:grid-cols-3 md:grid-cols-1">
-                <Metric icon={<Clock3 size={19} />} label="Sesi tersimpan" value={`${attempts.length} attempt`} />
-                <Metric icon={<BookOpenCheck size={19} />} label="Paket terbit" value={`${exams.length} paket`} />
+                <Metric icon={<Clock3 size={19} />} label="Sesi selesai" value={isLoadingDashboard ? "Memuat…" : `${completedAttempts.length} sesi`} />
+                <Metric icon={<BookOpenCheck size={19} />} label="Paket terbit" value={isLoadingDashboard ? "Memuat…" : `${exams.length} paket`} />
                 <Metric icon={<Headphones size={19} />} label="Audio" value="Maks. 2x" />
               </div>
             </section>
@@ -563,7 +567,9 @@ function CloudDashboardPage() {
                 <p className="text-sm font-bold text-[#006C35]">Paket tersedia</p>
                 <h2 className="mt-1 text-xl font-bold">Pilih format latihan</h2>
                 <div className="mt-6 grid gap-3">
-                  {exams.length === 0 ? (
+                  {isLoadingDashboard ? (
+                    <div className="rounded-2xl border border-slate-200 bg-slate-50 p-5 text-sm font-semibold text-slate-500">Memuat paket ujian…</div>
+                  ) : exams.length === 0 ? (
                     <div className="rounded-2xl border border-amber-200 bg-amber-50/60 p-5 text-amber-900">
                       <p className="text-sm font-bold">{isAdmin ? "Belum ada paket ujian terbit di Supabase Cloud." : "Belum ada paket yang dapat diakses dengan akunmu."}</p>
                       {isAdmin ? (
@@ -644,7 +650,9 @@ function CloudDashboardPage() {
                     <p className="text-xs text-slate-500">Tersimpan di akun cloud</p>
                   </div>
                 </div>
-                {latestScore ? (
+                {isLoadingDashboard ? (
+                  <p className="mt-7 rounded-2xl bg-slate-50 p-4 text-sm leading-6 text-slate-500">Memuat riwayat…</p>
+                ) : latestScore ? (
                   <div className="mt-7">
                     <p className="text-4xl font-bold tabular-nums text-[#006C35]">{latestScore.score}</p>
                     <p className="mt-1 text-sm text-slate-500">{formatDate(latestScore.completedAt)}</p>
@@ -1235,7 +1243,7 @@ function CloudInstructionsPage() {
 }
 
 function CloudExamPage() {
-  const client = useClient(); const { attemptId } = examRoute.useParams(); const navigate = useNavigate(); const [attempt, setAttempt] = useState<CloudAttempt | null>(null); const [questions, setQuestions] = useState<PublicQuestion[]>([]); const [answers, setAnswers] = useState<Record<string, CloudAnswer>>({}); const [index, setIndex] = useState(0); const [remaining, setRemaining] = useState(0); const [audioUrl, setAudioUrl] = useState<string>(); const completing = useRef(false); const [grading, setGrading] = useState(false); const [speakingSaveError, setSpeakingSaveError] = useState<string | null>(null); const [isMobileGridOpen, setIsMobileGridOpen] = useState(false)
+  const client = useClient(); const { attemptId } = examRoute.useParams(); const navigate = useNavigate(); const [attempt, setAttempt] = useState<CloudAttempt | null>(null); const [questions, setQuestions] = useState<PublicQuestion[]>([]); const [answers, setAnswers] = useState<Record<string, CloudAnswer>>({}); const [index, setIndex] = useState(0); const [remaining, setRemaining] = useState(0); const [audioUrl, setAudioUrl] = useState<string>(); const completing = useRef(false); const [grading, setGrading] = useState(false); const [speakingSaveError, setSpeakingSaveError] = useState<string | null>(null); const [isMobileGridOpen, setIsMobileGridOpen] = useState(false); const [showFinishConfirm, setShowFinishConfirm] = useState(false)
   
   const load = useCallback(async () => { 
     const current = await getAttempt(client, attemptId)
@@ -1307,6 +1315,7 @@ function CloudExamPage() {
   const answer = question ? answers[question.id] : undefined
   const speakingAudioUrl = useSpeakingAudioUrl(client, question, answer)
   const speakingAudioLoading = question?.answerType === 'speaking' && speakingAudioUrl === undefined
+  const flaggedCount = Object.values(answers).filter((item) => item.bookmarked).length
   const answeredCount = Object.values(answers).filter((item) => 
     item.selectedIndex !== undefined || 
     (item.answerText && item.answerText.trim().length > 0) ||
@@ -1431,7 +1440,8 @@ function CloudExamPage() {
         <p className="mt-4 text-lg font-bold text-center">Mengevaluasi jawaban esai & berbicara dengan AI...<br /><span className="text-sm font-normal text-slate-300 font-sans">Mohon tunggu sebentar</span></p>
       </div>
     )}
-    <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/95 shadow-sm backdrop-blur"><div className="mx-auto flex h-[60px] max-w-[1440px] items-center gap-3 px-4 sm:px-6"><div className="min-w-0 flex-1"><p className="truncate text-xs font-bold uppercase tracking-[0.12em] text-[#006C35]">{sectionCopy[question.section].label}</p><p className="truncate text-sm font-bold">Simulasi Hamza Test</p></div><div className={`flex min-w-[98px] items-center justify-center gap-2 rounded-xl px-3 py-2 font-mono text-sm font-bold tabular-nums ${remaining < 60 ? 'bg-red-50 text-[#DC2626]' : 'bg-[#E6F0EB] text-[#006C35]'}`} aria-live={remaining < 60 ? 'assertive' : 'off'} aria-label={`Sisa waktu: ${Math.floor(remaining / 60)} menit ${remaining % 60} detik`}><Clock3 size={16} aria-hidden="true" />{formatTime(remaining)}</div><button onClick={() => void finish()} className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-[#006C35] px-4 text-sm font-bold text-white active:scale-[0.96] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C5A059]"><Send size={16} aria-hidden="true" /><span className="hidden sm:inline">Kirim</span></button></div><div className="h-1 bg-slate-100" role="progressbar" aria-valuenow={answeredCount} aria-valuemin={0} aria-valuemax={questions.length} aria-label="Progres terisi"><div className="h-full bg-[#C5A059] transition-[width]" style={{ width: `${(answeredCount / questions.length) * 100}%` }} /></div></header>
+    <FinishConfirmDialog open={showFinishConfirm} answeredCount={answeredCount} totalQuestions={questions.length} flaggedCount={flaggedCount} onCancel={() => setShowFinishConfirm(false)} onConfirm={() => { setShowFinishConfirm(false); void finish() }} />
+    <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/95 shadow-sm backdrop-blur"><div className="mx-auto flex h-[60px] max-w-[1440px] items-center gap-3 px-4 sm:px-6"><div className="min-w-0 flex-1"><p className="truncate text-xs font-bold uppercase tracking-[0.12em] text-[#006C35]">{sectionCopy[question.section].label}</p><p className="truncate text-sm font-bold">Simulasi Hamza Test</p></div><div className={`flex min-w-[98px] items-center justify-center gap-2 rounded-xl px-3 py-2 font-mono text-sm font-bold tabular-nums ${remaining < 60 ? 'bg-red-50 text-[#DC2626]' : 'bg-[#E6F0EB] text-[#006C35]'}`} aria-live={remaining < 60 ? 'assertive' : 'off'} aria-label={`Sisa waktu: ${Math.floor(remaining / 60)} menit ${remaining % 60} detik`}><Clock3 size={16} aria-hidden="true" />{formatTime(remaining)}</div><button onClick={() => setShowFinishConfirm(true)} className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-[#006C35] px-4 text-sm font-bold text-white active:scale-[0.96] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C5A059]"><Send size={16} aria-hidden="true" /><span className="hidden sm:inline">Kirim</span></button></div><div className="h-1 bg-slate-100" role="progressbar" aria-valuenow={answeredCount} aria-valuemin={0} aria-valuemax={questions.length} aria-label="Progres terisi"><div className="h-full bg-[#C5A059] transition-[width]" style={{ width: `${(answeredCount / questions.length) * 100}%` }} /></div></header>
    <div className="mx-auto max-w-[1440px] px-4 py-5 sm:px-6 sm:py-7">
      <div className="grid gap-5 xl:grid-cols-[17rem_minmax(0,1fr)]">
         <div className="hidden xl:block">
@@ -1511,7 +1521,7 @@ function CloudExamPage() {
           </div>
           <div className="flex items-center justify-between border-t border-slate-100 px-5 py-4 sm:px-7">
             <button type="button" onClick={() => setIndex(index - 1)} disabled={index === 0} className="inline-flex min-h-11 items-center gap-2 rounded-xl px-3 text-sm font-bold text-slate-600 hover:bg-slate-100 disabled:opacity-40"><ChevronLeft size={18} />Sebelumnya</button>
-            {index === questions.length - 1 ? <button type="button" onClick={() => void finish()} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#006C35] px-4 text-sm font-bold text-white hover:bg-[#00572B] sm:hidden"><Send size={16} />Kirim</button> : <button type="button" onClick={() => setIndex(index + 1)} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-slate-900 px-4 text-sm font-bold text-white hover:bg-slate-700">Berikutnya <ChevronLeft className="rotate-180" size={18} /></button>}
+            {index === questions.length - 1 ? <button type="button" onClick={() => setShowFinishConfirm(true)} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#006C35] px-4 text-sm font-bold text-white hover:bg-[#00572B] sm:hidden"><Send size={16} />Kirim</button> : <button type="button" onClick={() => setIndex(index + 1)} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-slate-900 px-4 text-sm font-bold text-white hover:bg-slate-700">Berikutnya <ChevronLeft className="rotate-180" size={18} /></button>}
           </div>
         </section>
       </div>
@@ -1601,7 +1611,7 @@ function CloudResultsPage() {
     else localStorage.removeItem(AI_STUDY_TOPIC_STORAGE_KEY)
     navigate({ to: '/' })
   }
-  return <main className="min-h-dvh bg-[#F8FAFC] px-5 py-8 text-slate-900 sm:px-8 sm:py-12"><div className="mx-auto max-w-5xl"><Brand /><section className="mt-7 grid gap-6 lg:grid-cols-[0.85fr_1.15fr]"><div className="rounded-3xl bg-[#006C35] p-8 text-white shadow-[0_18px_45px_rgba(0,108,53,0.20)]"><span className="grid size-12 place-items-center rounded-2xl bg-white/13"><Check size={25} /></span><p className="mt-6 text-sm font-bold text-emerald-100">Simulasi selesai</p><h1 className="mt-2 text-3xl font-bold">Hasil latihanmu</h1><div className="mt-8 flex items-end gap-4"><span className="text-6xl font-bold tabular-nums">{result.score}</span><span className="mb-2 text-emerald-100">/ 100</span></div><div className="mt-7 flex justify-between rounded-2xl bg-white/10 px-4 py-4"><span className="text-sm text-emerald-50">Level perkiraan</span><span className="rounded-lg bg-[#C5A059] px-3 py-1.5 text-sm font-bold text-[#17321F]">CEFR {result.cefr}</span></div><p className="mt-5 text-sm leading-6 text-emerald-50/85">{result.correctCount} dari {result.totalQuestions} soal dijawab benar.</p></div><section className="rounded-3xl bg-white p-6 shadow-[0_12px_32px_rgba(15,23,42,0.06)] sm:p-8"><p className="text-sm font-bold text-[#006C35]">Analisis kompetensi</p><h2 className="mt-1 text-xl font-bold">Performa per seksi</h2><p className="mt-2 text-sm text-slate-500">Batang mengikuti urutan seksi saat ujian. Garis emas menunjukkan target 60.</p><div className="mt-4 h-72"><Suspense fallback={<div className="h-full rounded-xl bg-slate-100" />}><PerformanceChart data={chartData} /></Suspense></div></section></section>{recommendations.length > 0 ? <section className="mt-6 rounded-3xl bg-white p-6 shadow-[0_12px_32px_rgba(15,23,42,0.06)] border border-amber-100 sm:p-8"><p className="text-sm font-bold text-amber-800">Rekomendasi VIP+</p><h2 className="mt-1 text-xl font-bold text-slate-900">Topik yang disarankan</h2><div className="mt-4 grid gap-3 sm:grid-cols-2">{recommendations.map((item) => <div key={item.section} className="rounded-2xl border border-amber-100 bg-[#FFFCF4] p-4"><p className="font-bold text-slate-900">{item.label}</p><p className="mt-1 text-sm leading-6 text-slate-600">{item.reason}</p><button type="button" onClick={() => openAiStudy(item.topicId)} className="mt-3 inline-flex min-h-11 items-center gap-2 rounded-xl bg-amber-800 px-4 text-sm font-bold text-white hover:bg-amber-900 active:scale-[0.96]"><MessageSquareText size={15} /> Buka Belajar AI</button></div>)}</div></section> : null}<div className="mt-6 flex justify-end"><Link to="/review/$attemptId" params={{ attemptId }} onClick={() => posthog.capture('exam_review_started', { attempt_id: attemptId, mode: 'cloud', score: result.score, cefr: result.cefr })} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#006C35] px-5 text-sm font-bold text-white active:scale-[0.96]"><BookOpenCheck size={17} />Tinjau pembahasan</Link></div></div></main>
+  return <main className="min-h-dvh bg-[#F8FAFC] px-5 py-8 text-slate-900 sm:px-8 sm:py-12"><div className="mx-auto max-w-5xl"><Brand /><section className="mt-7 grid gap-6 lg:grid-cols-[0.85fr_1.15fr]"><div className="rounded-3xl bg-[#006C35] p-8 text-white shadow-[0_18px_45px_rgba(0,108,53,0.20)]"><span className="grid size-12 place-items-center rounded-2xl bg-white/13"><Check size={25} /></span><p className="mt-6 text-sm font-bold text-emerald-100">Simulasi selesai</p><h1 className="mt-2 text-3xl font-bold">Hasil latihanmu</h1><div className="mt-8 flex items-end gap-4"><span className="text-6xl font-bold tabular-nums">{result.score}</span><span className="mb-2 text-emerald-100">/ 100</span></div><div className="mt-7 flex justify-between rounded-2xl bg-white/10 px-4 py-4"><span className="text-sm text-emerald-50">Level perkiraan</span><span className="rounded-lg bg-[#C5A059] px-3 py-1.5 text-sm font-bold text-[#17321F]">CEFR {result.cefr}</span></div><p className="mt-5 text-sm leading-6 text-emerald-50/85">{result.correctCount} dari {result.totalQuestions} soal dijawab benar.</p></div><section className="rounded-3xl bg-white p-6 shadow-[0_12px_32px_rgba(15,23,42,0.06)] sm:p-8"><p className="text-sm font-bold text-[#006C35]">Analisis kompetensi</p><h2 className="mt-1 text-xl font-bold">Performa per seksi</h2><p className="mt-2 text-sm text-slate-500">Batang mengikuti urutan seksi saat ujian. Garis emas menunjukkan target 60.</p><div className="mt-4 h-72"><Suspense fallback={<div className="grid h-full place-items-center rounded-xl bg-slate-100 text-sm font-semibold text-slate-500 animate-pulse">Memuat grafik…</div>}><PerformanceChart data={chartData} /></Suspense></div></section></section>{recommendations.length > 0 ? <section className="mt-6 rounded-3xl bg-white p-6 shadow-[0_12px_32px_rgba(15,23,42,0.06)] border border-amber-100 sm:p-8"><p className="text-sm font-bold text-amber-800">Rekomendasi VIP+</p><h2 className="mt-1 text-xl font-bold text-slate-900">Topik yang disarankan</h2><div className="mt-4 grid gap-3 sm:grid-cols-2">{recommendations.map((item) => <div key={item.section} className="rounded-2xl border border-amber-100 bg-[#FFFCF4] p-4"><p className="font-bold text-slate-900">{item.label}</p><p className="mt-1 text-sm leading-6 text-slate-600">{item.reason}</p><button type="button" onClick={() => openAiStudy(item.topicId)} className="mt-3 inline-flex min-h-11 items-center gap-2 rounded-xl bg-amber-800 px-4 text-sm font-bold text-white hover:bg-amber-900 active:scale-[0.96]"><MessageSquareText size={15} /> Buka Belajar AI</button></div>)}</div></section> : null}<div className="mt-6 flex justify-end"><Link to="/review/$attemptId" params={{ attemptId }} onClick={() => posthog.capture('exam_review_started', { attempt_id: attemptId, mode: 'cloud', score: result.score, cefr: result.cefr })} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#006C35] px-5 text-sm font-bold text-white active:scale-[0.96]"><BookOpenCheck size={17} />Tinjau pembahasan</Link></div></div></main>
 }
 
 const ReviewAudioPlayer: React.FC<{ client?: SupabaseClient; audioPath: string }> = ({ client, audioPath }) => {
